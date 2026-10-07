@@ -243,7 +243,9 @@ def _guard_review_row(conn: sqlite3.Connection, review_id: str) -> dict:
             "INSERT INTO task_runs (task_id, profile, status, outcome, "
             "started_at, ended_at) VALUES (?, 'reviewer', 'rate_limited', "
             "'rate_limited', ?, ?)",
-            (review_id, now, now),
+            # +1: the implementer's run from _park_in_review also ended at ``now``, and the
+            # guard reads the latest run by ended_at.
+            (review_id, now + 1, now + 1),
         )
     assert kbd.check_respawn_guard(conn, review_id, lane="review") == "rate_limit_cooldown"
     return {"max_in_progress": 1}

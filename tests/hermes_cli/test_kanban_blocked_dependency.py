@@ -220,11 +220,14 @@ def test_dependency_wait_parent_is_not_flagged(kanban_home: Path) -> None:
     wait must not raise a distress signal on its waiter."""
     with kbc.connect() as conn:
         root, child = _build(conn)
-        kb.claim_task(conn, child)
-        assert kb.block_task(
-            conn, child, reason="waiting on a sibling", kind="dependency",
-            expected_run_id=kb.get_task(conn, child).current_run_id,
-        )
+        # A dependency wait needs an open parent, else block_task re-kinds it to needs_input.
+        # Linked before the run (a running child cannot be gated retroactively), then forced
+        # to running the way test_kanban_block_kinds does.
+        sibling = kb.create_task(conn, title="sibling", assignee="default")
+        kb.link_tasks(conn, parent_id=sibling, child_id=child)
+        with kb.write_txn(conn):
+            conn.execute("UPDATE tasks SET status='running' WHERE id=?", (child,))
+        assert kb.block_task(conn, child, reason="waiting on a sibling", kind="dependency")
         assert kb.get_task(conn, child).status == "todo"
         assert "blocked_dependency" not in _kinds(conn, root)
 
